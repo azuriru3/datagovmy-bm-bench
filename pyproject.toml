@@ -1,0 +1,28 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "datagovmy-bm-bench"
+version = "0.1.0"
+description = "Does Claude drift into Bahasa Indonesia less than GPT-4.1 on data.gov.my's actual docs-assistant prompt?"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "azuriru3" }]
+
+dependencies = [
+    "openai>=1.0",
+    "anthropic>=0.116",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.urls]
+Homepage = "https://github.com/azuriru3/datagovmy-bm-bench"
+"Subject (datagovmy-ai)" = "https://github.com/data-gov-my/datagovmy-ai"
+
+[tool.hatch.build.targets.wheel]
+packages = ["datagovmy_bm_bench"]
