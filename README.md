@@ -1,34 +1,32 @@
 # datagovmy-bm-bench
 
-Does Claude drift into Bahasa Indonesia less than GPT-4.1 on Bahasa Malaysia queries, for [data.gov.my](https://data.gov.my)'s actual docs-assistant prompt? A small, runnable benchmark, not a claim.
+A small hobby test. Does Claude slip into Bahasa Indonesia less than GPT-4.1 when it answers in Bahasa Malaysia, using the real docs assistant prompt from [data.gov.my](https://data.gov.my)? It is a quick experiment, not a proven claim.
 
-## Why this exists
+## Why I made it
 
-[datagovmy-ai](https://github.com/data-gov-my/datagovmy-ai) is the RAG-based documentation assistant behind Malaysia's open data portal. Its README names an open, unsolved problem:
+[datagovmy-ai](https://github.com/data-gov-my/datagovmy-ai) is the assistant that answers questions about Malaysia's open data portal. Its README mentions a problem they have not solved:
 
 > Bahasa Malaysia (BM) language support - in our testing with BM queries, OpenAI models tend to lean towards responses that sound more like Bahasa Indonesia despite our best efforts in prompting.
 
-Their system prompt (`src/assistant/prompts.py`) confirms there's no special BM/BI handling: the only instruction is "You may only be prompted in both English and Malay, answer in the language you are spoken to." Whatever's happening is a model behavior, not a missing prompt rule.
+Their system prompt (`src/assistant/prompts.py`) has no special rule for BM or Bahasa Indonesia. It only says to answer in the language you are spoken to. So this looks like model behaviour, not a missing rule. I wanted to test that, using their real prompt and their real docs.
 
-This repo tests that specific, named problem, using their actual prompt and actual documentation, not a synthetic approximation of it.
+## What it does
 
-## What this actually does
+1. Uses the real system prompt from `datagovmy-ai` (`QA_DOCS_PREFIX` and `QA_SUFFIX_NEW` from `prompts.py`, MIT licence, Copyright (c) 2024 Government of Malaysia).
+2. Fills in the `{context}` part with real Bahasa Malaysia API docs from [datagovmy-front](https://github.com/data-gov-my/datagovmy-front) (`quickstart.ms.mdx`, `rate-limit.ms.mdx`, `request-query.ms.mdx`, `faq.ms.mdx`, `data-catalogue.ms.mdx`). These are the same files their own system uses.
+3. Sends 15 Bahasa Malaysia developer questions to `gpt-4.1` (the model `datagovmy-ai` uses, at the same `temperature=0`) and to Claude.
+4. Counts Bahasa Indonesia words in each answer using a short word list, and prints totals for each model.
 
-1. Reproduces `datagovmy-ai`'s real system prompt verbatim (`QA_DOCS_PREFIX` + `QA_SUFFIX_NEW` from their `prompts.py`, MIT-licensed, Copyright (c) 2024 Government of Malaysia).
-2. Fills the `{context}` slot with real Bahasa Malaysia API documentation pulled from [datagovmy-front](https://github.com/data-gov-my/datagovmy-front) (`quickstart.ms.mdx`, `rate-limit.ms.mdx`, `request-query.ms.mdx`, `faq.ms.mdx`, `data-catalogue.ms.mdx`), the same `.ms.mdx` files their own pipeline indexes.
-3. Sends 15 realistic Bahasa Malaysia developer questions about the API through that exact prompt to both `gpt-4.1` (the model `datagovmy-ai`'s `chain.py` actually uses, at the same `temperature=0`) and Claude.
-4. Scores each response for lexical drift toward Bahasa Indonesia using a small marker word list (see below), and reports totals per provider.
-
-## Build and run
+## Run it
 
 ```bash
 python -m venv .venv
-.venv/Scripts/activate  # or source .venv/bin/activate on macOS/Linux
+.venv/Scripts/activate  # or: source .venv/bin/activate on macOS/Linux
 pip install -e ".[dev]"
-pytest  # scorer and query-design tests, no API key needed
+pytest  # tests for the scorer and the questions, no API key needed
 ```
 
-Running the actual benchmark needs both keys set as environment variables (never pasted into a script or committed):
+To run the real test you need both API keys as environment variables. Never paste them into a script or commit them.
 
 ```bash
 export OPENAI_API_KEY=...
@@ -36,32 +34,32 @@ export ANTHROPIC_API_KEY=...
 python -m datagovmy_bm_bench.runner
 ```
 
-This makes 30 real, billed API calls (15 queries x 2 providers). Results are written to `benchmarks/results/<timestamp>.csv` and a summary table prints to stdout.
+This makes 30 paid API calls (15 questions x 2 models). Results go to `benchmarks/results/<timestamp>.csv` and a summary prints on screen.
 
-## Scoring methodology
+## How the scoring works
 
-`markers.py` tracks 14 BM/BI term pairs where the two languages genuinely use different words for the same concept in this domain (`boleh`/`bisa`, `kerajaan`/`pemerintah`, `muat turun`/`unduh`, `laman web`/`situs web`, `percuma`/`gratis`, `maklumat`/`informasi`, `pautan`/`tautan`, and others), confirmed against `datagovmy-ai`'s own published BM documentation so the "correct" side of each pair reflects how the Malaysian government itself writes, not a textbook rule. A response's BM/BI hit counts and `bi_drift_ratio` (`bi_hits / (bm_hits + bi_hits)`) come from simple, case-insensitive, whole-word matching.
+`markers.py` has 14 word pairs where Bahasa Malaysia and Bahasa Indonesia use different words for the same thing, for example `boleh`/`bisa`, `kerajaan`/`pemerintah`, `muat turun`/`unduh`, `laman web`/`situs web`, `percuma`/`gratis`, `maklumat`/`informasi` and `pautan`/`tautan`. I checked the Malaysian side against the `datagovmy-ai` docs, so it matches how the Malaysian government writes. Each answer gets a drift ratio, `bi_hits / (bm_hits + bi_hits)`, from simple whole-word matching that ignores capital letters.
 
-This is a heuristic, not a language classifier, and it's deliberately conservative: ambiguous words used informally in both languages (`tapi`, `tak`) are left out entirely to keep false positives low, rather than padding the list for a bigger sample size. It also only catches vocabulary-level drift, not grammar, spelling conventions, or tone. Every query is checked (`tests/test_queries.py`) to contain at least one tracked BM marker and zero BI markers, so the query set itself can't accidentally bias the result before either model even responds.
+This is a simple word count, not a language detector. I left out words that people use in both languages (`tapi`, `tak`) to avoid false hits. It only catches word choice, not grammar, spelling or tone. A test (`tests/test_queries.py`) checks that every question has at least one Malaysian word and no Indonesian ones, so the questions cannot push the result before the model answers.
 
-Read the actual response text in the output CSV before trusting the ratio on any individual query. A 0.5 ratio from one matched word each way is a much weaker signal than a 0.5 ratio from five matched words each way.
+Read the real answers in the CSV before trusting the ratio. A ratio of 0.5 from one word on each side is a weak signal. The same ratio from five words on each side is much stronger.
 
-## Results
+## Result so far
 
-One run so far, 15 queries, both providers: 0 tracked BI markers in any response, from either model. GPT-4.1 used 83 BM markers total across its 15 answers, Claude used 63. Both stayed in correct, fluent Bahasa Malaysia the whole way through.
+One run, 15 questions, both models: no Bahasa Indonesia words in any answer, from either model. GPT-4.1 used 83 Malaysian words in total and Claude used 63. Both stayed in good Bahasa Malaysia.
 
-This does not confirm the hypothesis. The documented drift didn't reproduce here, and a few things could explain that. Fifteen queries and one run is a small sample. The context fed to both models is dense, official, entirely-BM documentation pulled straight from `datagovmy-ai`'s own repo, which may anchor the model harder toward BM than whatever their production retrieval actually surfaces on a given query. Their original complaint may also be tied to a prompt version, a temperature setting, or specific queries this repo doesn't happen to cover. None of that is proof the problem doesn't exist, just that this attempt didn't catch it.
+So the drift they described did not show up here. There are a few possible reasons. 15 questions and one run is small. The context is full of clean official Bahasa Malaysia docs, which may keep the model on track more than their real search results do. Their problem may also depend on an older prompt, a different temperature, or questions I did not try. This does not prove the problem is not real. It only means I did not catch it.
 
-## Fairness notes
+## Things to know
 
-- Same system prompt, same retrieved context, same query set for both providers. GPT-4.1 runs at `temperature=0`, matching `datagovmy-ai`'s own `chain.py`. Claude does not: current Claude 5-family models reject a `temperature` parameter outright (confirmed empirically, the API returns a 400 for it), so Claude runs at its default. This is a real asymmetry, not a rounding error, disclosed here rather than silently dropped from the call.
-- `gpt-4.1` is what `datagovmy-ai` actually runs today, not a strawman older model.
-- Claude's default here is `claude-sonnet-5`; that's a judgment call (comparable general-purpose tier to `gpt-4.1`), not a cherry-picked one, and it's a one-line change in `providers.py` if a different comparison is more useful.
-- This only tests the answer-generation call. `datagovmy-ai`'s `chain.py` also runs `gpt-4.1-mini` for query expansion and query rewriting; those aren't benchmarked here since the documented complaint is specifically about answer language, not retrieval quality.
+- Same prompt, same context and same questions for both models. GPT-4.1 runs at `temperature=0`, like `datagovmy-ai`. Claude does not, because current Claude 5 models refuse a `temperature` setting (the API returns a 400 error), so Claude runs at its default. This is a real difference between the two runs.
+- `gpt-4.1` is the model `datagovmy-ai` uses today.
+- I picked `claude-sonnet-5` as a similar tier to `gpt-4.1`. You can change it in one line in `providers.py`.
+- It only tests the final answer. `datagovmy-ai` also uses `gpt-4.1-mini` to rewrite and expand the question. I did not test that, since their complaint is about the answer language.
 
-## Limitations
+## Limits
 
-- 15 queries is enough to see a pattern, not enough to be a statistically rigorous study. Treat results as a signal worth investigating further, not a final verdict.
-- The marker word list is hand-curated and domain-specific to government/API documentation; it would need different terms for other domains.
-- This doesn't test `datagovmy-ai`'s actual production retrieval (real Chroma vectorstore, real embedding-based search over their full docs), only a fixed set of `.mdx` files loaded directly. Retrieval quality itself isn't part of what's being measured here, only how each model's generation handles BM given the same context.
-- The aggregate finding is written up above, but raw per-query CSVs (`benchmarks/results/*.csv`) are gitignored. The full response text matters more than the count on any single query, and a raw CSV loses the run's date, model snapshot, and cost context that make a number meaningful months later.
+- 15 questions can show a pattern but is not enough for a proper study.
+- The word list was made by hand for government and API docs. Other topics would need other words.
+- It does not test their real search. I load a fixed set of `.mdx` files directly, so only the answer step is tested.
+- The raw CSV files (`benchmarks/results/*.csv`) are gitignored. The full answer text matters more than any count, and a bare CSV loses the date, model version and cost that give a number meaning later.
